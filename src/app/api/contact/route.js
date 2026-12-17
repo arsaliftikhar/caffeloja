@@ -172,6 +172,20 @@ export async function POST(request) {
         .trim()
         .toLowerCase();
 
+    const escapeHtml = (str) =>
+      String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
+    const safeName = escapeHtml(name.trim());
+    const safeEmail = escapeHtml(email.trim().toLowerCase());
+    const safePhone = escapeHtml(phone ? phone.trim() : '');
+    const safeSubject = escapeHtml(subject ? subject.trim() : 'General Inquiry');
+    const safeMessage = escapeHtml(message.trim());
+
     // 3. Dispatch email notification to admin contact address
     const adminSubject = `[Caffeloja Contact] New Inquiry from ${name.trim()}: ${subject ? subject.trim() : 'General Inquiry'}`;
     const adminNotificationHtml = `
@@ -185,29 +199,29 @@ export async function POST(request) {
               <table width="100%" cellpadding="8" cellspacing="0" style="background: rgba(255,255,255,0.03); border-radius: 8px; margin-bottom: 20px; font-size: 14px;">
                 <tr>
                   <td width="100" style="color: #d4a373; font-weight: bold;">Customer:</td>
-                  <td style="color: #fff;">${name}</td>
+                  <td style="color: #fff;">${safeName}</td>
                 </tr>
                 <tr>
                   <td style="color: #d4a373; font-weight: bold;">Email:</td>
-                  <td><a href="mailto:${email}" style="color: #f59e0b; text-decoration: none;">${email}</a></td>
+                  <td><a href="mailto:${safeEmail}" style="color: #f59e0b; text-decoration: none;">${safeEmail}</a></td>
                 </tr>
                 <tr>
                   <td style="color: #d4a373; font-weight: bold;">Phone:</td>
-                  <td style="color: #fff;">${phone || 'Not provided'}</td>
+                  <td style="color: #fff;">${safePhone || 'Not provided'}</td>
                 </tr>
                 <tr>
                   <td style="color: #d4a373; font-weight: bold;">Subject:</td>
-                  <td style="color: #fff;">${subject || 'General Inquiry'}</td>
+                  <td style="color: #fff;">${safeSubject}</td>
                 </tr>
               </table>
 
               <div style="background: #110c08; border-left: 3px solid #d4a373; padding: 16px; border-radius: 6px; margin-bottom: 24px;">
-                <p style="color: #e5d7ca; font-size: 14px; line-height: 1.7; margin: 0; white-space: pre-wrap;">${message}</p>
+                <p style="color: #e5d7ca; font-size: 14px; line-height: 1.7; margin: 0; white-space: pre-wrap;">${safeMessage}</p>
               </div>
 
               <div style="text-align: center;">
-                <a href="mailto:${email}?subject=Re: ${encodeURIComponent(subject || 'Caffeloja Inquiry')}" style="display: inline-block; background: #d4a373; color: #0d0907; padding: 12px 24px; border-radius: 8px; font-weight: bold; text-decoration: none; font-size: 14px;">
-                  Reply Directly to ${name}
+                <a href="mailto:${safeEmail}?subject=Re: ${encodeURIComponent(subject || 'Caffeloja Inquiry')}" style="display: inline-block; background: #d4a373; color: #0d0907; padding: 12px 24px; border-radius: 8px; font-weight: bold; text-decoration: none; font-size: 14px;">
+                  Reply Directly to ${safeName}
                 </a>
               </div>
             </td>
@@ -238,12 +252,12 @@ export async function POST(request) {
               
               <h2 style="font-size: 18px; color: #fff; margin-bottom: 12px;">We've Received Your Message</h2>
               <p style="color: #cfc1b4; font-size: 14px; line-height: 1.6; margin-bottom: 20px;">
-                Hi ${name}, thank you for reaching out to Caffeloja! Our support team has received your message regarding "<strong>${subject || 'General Inquiry'}</strong>" and is reviewing it. We will reply to your email address (<strong>${email}</strong>) as quickly as possible.
+                Hi ${safeName}, thank you for reaching out to Caffeloja! Our support team has received your message regarding "<strong>${safeSubject}</strong>" and is reviewing it. We will reply to your email address (<strong>${safeEmail}</strong>) as quickly as possible.
               </p>
 
               <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: 14px; text-align: left; margin-bottom: 24px; font-size: 13px; color: #a89a8c;">
                 <strong style="color: #d4a373; display: block; margin-bottom: 4px;">Your message:</strong>
-                <p style="margin: 0; white-space: pre-wrap; color: #e5d7ca;">${message}</p>
+                <p style="margin: 0; white-space: pre-wrap; color: #e5d7ca;">${safeMessage}</p>
               </div>
 
               <p style="font-size: 12px; color: #8c7e72; margin: 0;">

@@ -4,9 +4,18 @@ import connectToDatabase from '@/lib/mongoose';
 import User from '@/models/User';
 import { signToken } from '@/lib/auth';
 import { verifyTotpCode } from '@/lib/totp';
+import { getClientIp, checkRateLimit } from '@/lib/antiSpam';
 
 export async function POST(request) {
   try {
+    const clientIp = getClientIp(request);
+    if (!checkRateLimit(`login_ip_${clientIp}`, 15, 600000)) {
+      return NextResponse.json(
+        { success: false, message: 'Too many login attempts. Please wait 10 minutes before trying again.' },
+        { status: 429 }
+      );
+    }
+
     await connectToDatabase();
     const body = await request.json();
     const { email, password, totpCode } = body;
@@ -18,7 +27,15 @@ export async function POST(request) {
       );
     }
 
-    const user = await User.findOne({ email: email.toLowerCase().trim() });
+    const cleanEmail = email.toLowerCase().trim();
+    if (!checkRateLimit(`login_email_${cleanEmail}`, 10, 600000)) {
+      return NextResponse.json(
+        { success: false, message: 'Too many failed login attempts for this account. Please wait 10 minutes.' },
+        { status: 429 }
+      );
+    }
+
+    const user = await User.findOne({ email: cleanEmail });
     if (!user) {
       return NextResponse.json(
         { success: false, message: 'Invalid email or password' },
