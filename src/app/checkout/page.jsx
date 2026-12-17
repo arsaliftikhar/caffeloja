@@ -41,19 +41,6 @@ function getStripeInstance() {
   return stripePromise;
 }
 
-function formatCardNumber(value) {
-  const digits = value.replace(/\D/g, '').slice(0, 16);
-  return digits.replace(/(\d{4})(?=\d)/g, '$1 ');
-}
-
-function formatExpiry(value) {
-  const digits = value.replace(/\D/g, '').slice(0, 4);
-  if (digits.length >= 3) {
-    return `${digits.slice(0, 2)} / ${digits.slice(2)}`;
-  }
-  return digits;
-}
-
 export default function CheckoutPage() {
   const router = useRouter();
   const {
@@ -88,11 +75,6 @@ export default function CheckoutPage() {
   const cardElementRef = useRef(null);
   const [stripeElementReady, setStripeElementReady] = useState(false);
   const [cardholderName, setCardholderName] = useState('');
-  const [manualCard, setManualCard] = useState({
-    number: '',
-    expiry: '',
-    cvc: '',
-  });
 
   useEffect(() => {
     const savedRef = localStorage.getItem('caffeloja_ref');
@@ -216,19 +198,9 @@ export default function CheckoutPage() {
       return;
     }
 
-    if (!HAS_REAL_STRIPE_PK) {
-      if (manualCard.number.replace(/\s/g, '').length < 15) {
-        toast.error('Please enter a valid 16-digit card number.');
-        return;
-      }
-      if (!manualCard.expiry.includes('/')) {
-        toast.error('Please enter a valid card expiration date (MM/YY).');
-        return;
-      }
-      if (manualCard.cvc.length < 3) {
-        toast.error('Please enter a valid 3 or 4-digit security code (CVC).');
-        return;
-      }
+    if (!HAS_REAL_STRIPE_PK || !stripeRef.current || !cardElementRef.current) {
+      toast.error('Stripe payment form is not ready yet. Please refresh and try again.');
+      return;
     }
 
     setIsSubmitting(true);
@@ -266,9 +238,13 @@ export default function CheckoutPage() {
         userId: currentUser?._id || null,
       };
 
+      const authToken = typeof window !== 'undefined' ? localStorage.getItem('caffeloja_token') : null;
       const res = await fetch('/api/stripe/checkout-session', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+        },
         body: JSON.stringify(payload),
       });
 
@@ -329,19 +305,15 @@ export default function CheckoutPage() {
             clearCart();
             router.push(`/checkout/success?order_id=${data.orderId}&order_number=${data.orderNumber}`);
             return;
-          } else {
-            toast.error(confirmData.message || 'Payment confirmed with Stripe. Finalizing order...');
-            clearCart();
-            router.push(`/checkout/success?order_id=${data.orderId}&order_number=${data.orderNumber}`);
-            return;
           }
+          toast.error(confirmData.message || 'Unable to verify payment confirmation. Please contact support.');
+          return;
         }
+        toast.error('Payment could not be completed. Please try again.');
+        return;
       }
 
-      // Mode 2: Direct / Fallback Mode (completed securely on-page)
-      toast.success('Order placed successfully!');
-      clearCart();
-      router.push(`/checkout/success?order_id=${data.orderId}&order_number=${data.orderNumber}`);
+      toast.error('Unable to initialize Stripe payment. Please try again.');
     } catch (err) {
       console.error('Checkout error:', err);
       toast.error('Payment failed. Please try again.');
@@ -731,43 +703,18 @@ export default function CheckoutPage() {
                     </span>
                   </div>
                 ) : (
-                  /* Fallback Direct Card Fields */
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', marginBottom: '16px' }}>
-                    <div className="form-field">
-                      <label>Card Number *</label>
-                      <input
-                        type="text"
-                        maxLength={19}
-                        required
-                        placeholder="4242 •••• •••• 4242"
-                        value={manualCard.number}
-                        onChange={(e) => setManualCard({ ...manualCard, number: formatCardNumber(e.target.value) })}
-                      />
-                    </div>
-                    <div className="form-grid-2">
-                      <div className="form-field">
-                        <label>Expiration (MM/YY) *</label>
-                        <input
-                          type="text"
-                          maxLength={7}
-                          required
-                          placeholder="MM / YY"
-                          value={manualCard.expiry}
-                          onChange={(e) => setManualCard({ ...manualCard, expiry: formatExpiry(e.target.value) })}
-                        />
-                      </div>
-                      <div className="form-field">
-                        <label>Security Code (CVC) *</label>
-                        <input
-                          type="password"
-                          maxLength={4}
-                          required
-                          placeholder="CVC"
-                          value={manualCard.cvc}
-                          onChange={(e) => setManualCard({ ...manualCard, cvc: e.target.value.replace(/\D/g, '') })}
-                        />
-                      </div>
-                    </div>
+                  <div
+                    style={{
+                      background: 'rgba(239, 68, 68, 0.1)',
+                      border: '1px solid rgba(239, 68, 68, 0.35)',
+                      borderRadius: '12px',
+                      padding: '14px 16px',
+                      marginBottom: '16px',
+                      color: '#fca5a5',
+                      fontSize: '0.86rem',
+                    }}
+                  >
+                    Stripe payment gateway is currently unavailable. Please configure Stripe keys to accept payments.
                   </div>
                 )}
 

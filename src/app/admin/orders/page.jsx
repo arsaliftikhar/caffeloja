@@ -26,7 +26,10 @@ export default function AdminOrdersPage() {
   const fetchOrders = async () => {
     setIsLoadingOrders(true);
     try {
-      const res = await fetch('/api/admin/orders');
+      const token = typeof window !== 'undefined' ? localStorage.getItem('caffeloja_token') : null;
+      const res = await fetch('/api/admin/orders', {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
       const data = await res.json();
       if (data.success) {
         setOrders(data.orders || []);
@@ -38,13 +41,21 @@ export default function AdminOrdersPage() {
     }
   };
 
-  const handleRetryDropship = async (orderId) => {
-    setRetryingOrderId(orderId);
+  const handleRetryDropship = async (ord) => {
+    if (ord.paymentStatus !== 'paid') {
+      alert(`Order ${ord.orderNumber} is unpaid and cannot be dispatched to WooCommerce.`);
+      return;
+    }
+    setRetryingOrderId(ord._id);
     try {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('caffeloja_token') : null;
       const res = await fetch('/api/admin/orders', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'retry_dropship', orderId }),
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ action: 'retry_dropship', orderId: ord._id }),
       });
       const data = await res.json();
       alert(data.message || 'Dropship dispatched to WordPress');
@@ -390,10 +401,16 @@ export default function AdminOrdersPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleRetryDropship(ord._id)}
-                        disabled={retryingOrderId === ord._id}
+                        onClick={() => handleRetryDropship(ord)}
+                        disabled={retryingOrderId === ord._id || ord.paymentStatus !== 'paid'}
+                        title={ord.paymentStatus !== 'paid' ? 'Only paid orders can be dispatched to WooCommerce' : 'Dispatch order to WooCommerce'}
                         className="btn-outline btn-sm"
-                        style={{ fontSize: '0.72rem', padding: '3px 8px' }}
+                        style={{
+                          fontSize: '0.72rem',
+                          padding: '3px 8px',
+                          opacity: ord.paymentStatus !== 'paid' ? 0.45 : 1,
+                          cursor: ord.paymentStatus !== 'paid' ? 'not-allowed' : 'pointer',
+                        }}
                       >
                         {retryingOrderId === ord._id ? 'Sending...' : 'Retry WP'}
                       </button>

@@ -33,7 +33,7 @@ export async function POST(request) {
         order = await Order.findOne({ stripeSessionId: session.id });
       }
 
-      if (order && order.paymentStatus !== 'paid') {
+      if (order && order.paymentStatus !== 'paid' && session.payment_status === 'paid') {
         order.paymentStatus = 'paid';
         order.status = 'processing';
         order.stripePaymentIntentId = paymentIntentId;
@@ -78,6 +78,9 @@ export async function POST(request) {
     // 2. Handle Recurring Monthly Subscription Invoice Paid
     if (event.type === 'invoice.paid') {
       const invoice = event.data.object;
+      if (invoice.status !== 'paid' || Number(invoice.amount_paid || 0) <= 0) {
+        return NextResponse.json({ received: true });
+      }
       const subscriptionId = typeof invoice.subscription === 'string' ? invoice.subscription : invoice.subscription?.id;
       const customerId = typeof invoice.customer === 'string' ? invoice.customer : invoice.customer?.id;
       const paymentIntentId = typeof invoice.payment_intent === 'string' ? invoice.payment_intent : invoice.payment_intent?.id;

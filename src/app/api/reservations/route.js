@@ -1,9 +1,19 @@
 import { NextResponse } from 'next/server';
 import connectToDatabase from '@/lib/mongoose';
 import Reservation from '@/models/Reservation';
+import { requireAdmin } from '@/lib/adminAuth';
+import { getClientIp, checkRateLimit } from '@/lib/antiSpam';
 
 export async function POST(request) {
   try {
+    const clientIp = getClientIp(request);
+    if (!checkRateLimit(`reservation_ip_${clientIp}`, 5, 600000)) {
+      return NextResponse.json(
+        { success: false, message: 'Too many reservation requests. Please try again shortly.' },
+        { status: 429 }
+      );
+    }
+
     const body = await request.json();
     const { name, email, phone, experienceType, guests, date, time, specialRequests } = body;
 
@@ -60,9 +70,10 @@ export async function POST(request) {
   }
 }
 
-export async function GET() {
+export async function GET(request) {
   try {
-    await connectToDatabase();
+    const auth = await requireAdmin(request);
+    if (auth.error) return auth.error;
     const reservations = await Reservation.find({}).sort({ createdAt: -1 }).limit(20).lean();
     return NextResponse.json({ success: true, data: reservations });
   } catch (error) {

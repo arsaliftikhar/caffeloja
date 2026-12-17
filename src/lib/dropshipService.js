@@ -32,7 +32,39 @@ function mapWooCommerceSku(item) {
  */
 export async function forwardOrderToWordPress(order) {
   try {
+    if (!order || order.paymentStatus !== 'paid') {
+      console.warn(
+        `[Dropship] Blocked dispatch for order ${order?.orderNumber || order?._id}: paymentStatus="${order?.paymentStatus || 'unpaid'}"`
+      );
+      return {
+        success: false,
+        blocked: true,
+        error: `Dropshipping dispatch rejected: order paymentStatus is "${order?.paymentStatus || 'unpaid'}" (must be "paid").`,
+        dropshipOrderId: null,
+      };
+    }
+
     await connectToDatabase();
+
+    // Prevent concurrent duplicate forwarding of an already-dispatched order
+    const lockClaim = await Order.findOneAndUpdate(
+      {
+        _id: order._id,
+        'dropshipping.status': { $ne: 'forwarded' },
+        'dropshipping.inProgress': { $ne: true },
+      },
+      { $set: { 'dropshipping.inProgress': true } },
+      { new: false, strict: false }
+    );
+    if (!lockClaim) {
+      return {
+        success: false,
+        blocked: true,
+        error: `Order ${order.orderNumber} is already forwarded or currently dispatching.`,
+        dropshipOrderId: order.dropshipping?.dropshipOrderId || null,
+      };
+    }
+
     const settings = await MLMSettings.findOne({ settingKey: 'default_mlm_config' });
     const dropshipConfig = settings?.dropshipSettings || {};
 
@@ -174,11 +206,11 @@ export async function forwardOrderToWordPress(order) {
       }
     } else {
       responseResult = {
-        success: true,
+        success: false,
         httpStatus: 0,
-        dropshipOrderId: `OCC-SIM-${Date.now()}`,
-        mode: 'simulation_ready',
-        message: 'WC Consumer Key/Secret not configured; order simulated.',
+        dropshipOrderId: null,
+        mode: 'wc_unconfigured',
+        message: 'WooCommerce Consumer Key/Secret not configured.',
       };
     }
 
@@ -187,6 +219,7 @@ export async function forwardOrderToWordPress(order) {
       {
         $set: {
           'dropshipping.isForwarded': true,
+          'dropshipping.inProgress': false,
           'dropshipping.dropshipOrderId': responseResult.dropshipOrderId,
           'dropshipping.targetUrl': endpoint,
           'dropshipping.status': responseResult.success ? 'forwarded' : 'failed',
@@ -210,6 +243,7 @@ export async function forwardOrderToWordPress(order) {
           {
             $set: {
               'dropshipping.status': 'failed',
+              'dropshipping.inProgress': false,
               'dropshipping.forwardedAt': new Date(),
               'dropshipping.responseLog': JSON.stringify({ success: false, error: error.message }, null, 2),
             },

@@ -31,9 +31,9 @@ export default function AdminDashboardPage() {
     const token = typeof window !== 'undefined' ? localStorage.getItem('caffeloja_token') : null;
     try {
       const [ordersRes, usersRes, settingsRes] = await Promise.all([
-        fetch('/api/admin/orders'),
+        fetch('/api/admin/orders', { headers: { Authorization: `Bearer ${token}` } }),
         fetch('/api/admin/users', { headers: { Authorization: `Bearer ${token}` } }),
-        fetch('/api/admin/settings'),
+        fetch('/api/admin/settings', { headers: { Authorization: `Bearer ${token}` } }),
       ]);
 
       const [ordersData, usersData, settingsData] = await Promise.all([

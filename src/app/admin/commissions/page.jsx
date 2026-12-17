@@ -24,7 +24,10 @@ export default function AdminCommissionsPage() {
   const fetchSettings = async () => {
     setIsLoading(true);
     try {
-      const res = await fetch('/api/admin/settings');
+      const token = typeof window !== 'undefined' ? localStorage.getItem('caffeloja_token') : null;
+      const res = await fetch('/api/admin/settings', {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
       const data = await res.json();
       if (data.success && data.data) {
         setSettings(data.data);

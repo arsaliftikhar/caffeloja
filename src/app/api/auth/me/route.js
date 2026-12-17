@@ -22,6 +22,9 @@ export async function GET(request) {
     if (!user) {
       return NextResponse.json({ success: false, message: 'User not found' }, { status: 404 });
     }
+    if (user.status === 'suspended') {
+      return NextResponse.json({ success: false, message: 'Account is suspended.' }, { status: 403 });
+    }
 
     const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
     const activeOrder = await Order.findOne({

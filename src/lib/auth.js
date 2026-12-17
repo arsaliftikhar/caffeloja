@@ -1,14 +1,26 @@
 import jwt from 'jsonwebtoken';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'caffeloja_mlm_super_secure_jwt_secret_2026';
+function getJwtSecret() {
+  const secret = process.env.JWT_SECRET;
+  if (!secret || secret.length < 32) {
+    return null;
+  }
+  return secret;
+}
 
 export function signToken(payload, expiresIn = '7d') {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn });
+  const secret = getJwtSecret();
+  if (!secret) {
+    throw new Error('JWT_SECRET is not configured on the server.');
+  }
+  return jwt.sign(payload, secret, { expiresIn });
 }
 
 export function verifyToken(token) {
   try {
-    return jwt.verify(token, JWT_SECRET);
+    const secret = getJwtSecret();
+    if (!secret) return null;
+    return jwt.verify(token, secret);
   } catch {
     return null;
   }

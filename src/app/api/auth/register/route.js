@@ -5,6 +5,7 @@ import connectToDatabase from '@/lib/mongoose';
 import User from '@/models/User';
 import { signToken } from '@/lib/auth';
 import { sendVerificationEmail } from '@/lib/emailService';
+import { getTrustedAppUrl } from '@/lib/appUrl';
 
 export async function POST(request) {
   try {
@@ -87,7 +88,7 @@ export async function POST(request) {
     });
 
     // Send verification email via Resend
-    const origin = request.headers.get('origin') || process.env.NEXT_PUBLIC_APP_URL || 'https://caffeloja.com';
+    const origin = getTrustedAppUrl(request);
     let emailResult = null;
     try {
       emailResult = await sendVerificationEmail({

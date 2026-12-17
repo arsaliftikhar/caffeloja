@@ -3,13 +3,12 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
-import { ArrowLeft, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, CheckCircle2 } from 'lucide-react';
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
-  const [resetUrl, setResetUrl] = useState('');
   const [submitted, setSubmitted] = useState(false);
 
   const handleSubmit = async (e) => {
@@ -30,9 +29,8 @@ export default function ForgotPasswordPage() {
       const data = await res.json();
 
       if (res.ok && data.success) {
-        setResetUrl(data.resetUrl || `/reset-password?email=${encodeURIComponent(email)}`);
         setSubmitted(true);
-        toast.success('Password reset instructions generated!');
+        toast.success('If an account exists, reset instructions were sent to your email.');
       } else {
         const msg = data.message || 'Unable to process request. Please check your email.';
         setError(msg);
@@ -95,36 +93,20 @@ export default function ForgotPasswordPage() {
             <div className="animate-fadeIn" style={{ textAlign: 'center', padding: '10px 0' }}>
               <CheckCircle2 size={38} style={{ color: 'var(--amber-light)', margin: '0 auto 12px' }} />
               <h3 style={{ fontFamily: 'var(--font-serif)', fontSize: '1.35rem', marginBottom: '8px' }}>
-                Account Verified
+                Check Your Email
               </h3>
               <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem', lineHeight: '1.65', marginBottom: '22px' }}>
-                We found your account for <strong style={{ color: 'var(--text-primary)' }}>{email}</strong>. Click below to set your new password.
+                If an account exists for <strong style={{ color: 'var(--text-primary)' }}>{email}</strong>, we have sent a secure password reset link to your inbox.
               </p>
 
               <Link
-                href={resetUrl}
+                href="/login"
                 className="btn-primary"
                 style={{ width: '100%', justifyContent: 'center', marginBottom: '14px' }}
               >
-                <span>Reset Password Now</span>
-                <ArrowRight size={17} />
+                <ArrowLeft size={17} />
+                <span>Back to Login</span>
               </Link>
-
-              <div>
-                <Link
-                  href="/login"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    fontSize: '0.88rem',
-                    color: 'var(--text-secondary)',
-                  }}
-                >
-                  <ArrowLeft size={15} />
-                  <span>Back to Login</span>
-                </Link>
-              </div>
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="checkout-form">

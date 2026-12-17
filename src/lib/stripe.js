@@ -373,7 +373,8 @@ export async function cancelStripeSubscription(subscriptionId) {
 export function verifyStripeWebhookSignature(rawBody, signatureHeader) {
   const secret = process.env.STRIPE_WEBHOOK_SECRET || '';
   if (!secret || !secret.startsWith('whsec_') || secret.includes('your_') || secret.length < 20) {
-    return true; // Skip strict verification when placeholder webhook secret is in use
+    console.error('[Stripe Webhook] Rejected: STRIPE_WEBHOOK_SECRET is not configured.');
+    return false;
   }
   if (!signatureHeader) return false;
 

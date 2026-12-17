@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server';
-import connectToDatabase from '@/lib/mongoose';
 import Product from '@/models/Product';
 import { initialProducts } from '@/data/coffeeData';
+import { requireAdmin } from '@/lib/adminAuth';
 
-export async function POST() {
+export async function POST(request) {
   try {
-    await connectToDatabase();
+    const auth = await requireAdmin(request);
+    if (auth.error) return auth.error;
 
     // Remove existing products and reseed
     await Product.deleteMany({});

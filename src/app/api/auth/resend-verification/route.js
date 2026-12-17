@@ -3,9 +3,19 @@ import crypto from 'crypto';
 import connectToDatabase from '@/lib/mongoose';
 import User from '@/models/User';
 import { sendVerificationEmail } from '@/lib/emailService';
+import { getTrustedAppUrl } from '@/lib/appUrl';
+import { getClientIp, checkRateLimit } from '@/lib/antiSpam';
 
 export async function POST(request) {
   try {
+    const clientIp = getClientIp(request);
+    if (!checkRateLimit(`resend_ip_${clientIp}`, 5, 600000)) {
+      return NextResponse.json(
+        { success: false, message: 'Too many verification requests. Please wait a few minutes.' },
+        { status: 429 }
+      );
+    }
+
     const { email } = await request.json();
     if (!email || !email.trim()) {
       return NextResponse.json(
@@ -44,7 +54,7 @@ export async function POST(request) {
       },
     });
 
-    const origin = request.headers.get('origin') || process.env.NEXT_PUBLIC_APP_URL || 'https://caffeloja.com';
+    const origin = getTrustedAppUrl(request);
     const result = await sendVerificationEmail({
       email: user.email,
       name: user.name,

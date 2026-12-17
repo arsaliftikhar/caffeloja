@@ -59,7 +59,9 @@ export default function AdminSettingsPage() {
 
     try {
       // 1. Fetch Admin Settings
-      const sRes = await fetch('/api/admin/settings');
+      const sRes = await fetch('/api/admin/settings', {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
       const sData = await sRes.json();
       if (sData.success && sData.data) {
         setStoreSettings({
@@ -142,9 +144,13 @@ export default function AdminSettingsPage() {
 
     setTestingEmail(true);
     try {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('caffeloja_token') : null;
       const res = await fetch('/api/admin/settings', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify({
           action: 'test_contact_email',
           contactEmail: storeSettings.contactEmail.trim(),

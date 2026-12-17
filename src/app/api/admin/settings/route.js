@@ -1,12 +1,12 @@
 import { NextResponse } from 'next/server';
-import connectToDatabase from '@/lib/mongoose';
 import MLMSettings from '@/models/MLMSettings';
-import { getMLMSettings } from '@/lib/mlmEngine';
+import { requireAdmin } from '@/lib/adminAuth';
 import { sendEmail, isResendConfigured, getFromEmail } from '@/lib/emailService';
 
-export async function GET() {
+export async function GET(request) {
   try {
-    await connectToDatabase();
+    const auth = await requireAdmin(request);
+    if (auth.error) return auth.error;
     const settings = await MLMSettings.findOne({ settingKey: 'default_mlm_config' }).lean();
     return NextResponse.json({
       success: true,
@@ -25,7 +25,8 @@ export async function GET() {
 
 export async function POST(request) {
   try {
-    await connectToDatabase();
+    const auth = await requireAdmin(request);
+    if (auth.error) return auth.error;
     const body = await request.json();
     const { action, levels, dropshipSettings, isMLMActive, minimumPayout, contactEmail, supportPhone } = body;
 

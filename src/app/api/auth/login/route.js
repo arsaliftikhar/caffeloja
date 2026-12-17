@@ -34,6 +34,13 @@ export async function POST(request) {
       );
     }
 
+    if (user.status === 'suspended') {
+      return NextResponse.json(
+        { success: false, message: 'Your account has been suspended. Please contact support.' },
+        { status: 403 }
+      );
+    }
+
     if (user.isEmailVerified === false) {
       return NextResponse.json(
         {

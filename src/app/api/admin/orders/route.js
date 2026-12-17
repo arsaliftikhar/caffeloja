@@ -1,12 +1,14 @@
 import { NextResponse } from 'next/server';
-import connectToDatabase from '@/lib/mongoose';
 import Order from '@/models/Order';
 import Commission from '@/models/Commission';
+import { requireAdmin } from '@/lib/adminAuth';
 import { forwardOrderToWordPress } from '@/lib/dropshipService';
 
-export async function GET() {
+export async function GET(request) {
   try {
-    await connectToDatabase();
+    const auth = await requireAdmin(request);
+    if (auth.error) return auth.error;
+
     const orders = await Order.find({}).sort({ createdAt: -1 }).limit(500).lean();
     const commissions = await Commission.find({}).sort({ createdAt: -1 }).limit(500).lean();
 
@@ -22,7 +24,9 @@ export async function GET() {
 
 export async function POST(request) {
   try {
-    await connectToDatabase();
+    const auth = await requireAdmin(request);
+    if (auth.error) return auth.error;
+
     const body = await request.json();
     const { action, orderId } = body;
 
@@ -31,10 +35,21 @@ export async function POST(request) {
       if (!order) {
         return NextResponse.json({ success: false, message: 'Order not found' }, { status: 404 });
       }
+      if (order.paymentStatus !== 'paid') {
+        return NextResponse.json(
+          {
+            success: false,
+            message: `Cannot dispatch order ${order.orderNumber} to dropshipping because paymentStatus is "${order.paymentStatus || 'unpaid'}".`,
+          },
+          { status: 400 }
+        );
+      }
       const result = await forwardOrderToWordPress(order);
       return NextResponse.json({
-        success: true,
-        message: 'Dropshipping order re-dispatched to WordPress!',
+        success: Boolean(result?.success),
+        message: result?.success
+          ? 'Dropshipping order re-dispatched to WordPress!'
+          : result?.error || 'Dropshipping dispatch failed.',
         result,
       });
     }

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import connectToDatabase from '@/lib/mongoose';
 import Product from '@/models/Product';
 import { initialProducts } from '@/data/coffeeData';
+import { requireAdmin } from '@/lib/adminAuth';
 
 export async function GET(request) {
   const { searchParams } = new URL(request.url);
@@ -61,7 +62,8 @@ export async function GET(request) {
 
 export async function POST(request) {
   try {
-    await connectToDatabase();
+    const auth = await requireAdmin(request);
+    if (auth.error) return auth.error;
     const body = await request.json();
 
     if (!body.name || !body.price || !body.imageUrl) {

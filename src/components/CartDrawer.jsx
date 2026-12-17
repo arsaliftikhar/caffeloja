@@ -104,15 +104,7 @@ export default function CartDrawer() {
       }
     } catch (err) {
       console.error('Checkout error:', err);
-      // Fallback
-      setOrderSummary({
-        orderNumber: 'CL-' + Math.floor(100000 + Math.random() * 900000),
-        customer: formData,
-        total: grandTotal,
-        dropshipping: { dropshipOrderId: 'FULFILL-SIM-' + Date.now() },
-      });
-      setCheckoutStep('success');
-      clearCart();
+      alert('Unable to reach payment gateway. Please try again.');
     } finally {
       setIsSubmitting(false);
     }

@@ -9,9 +9,7 @@ import { ArrowLeft, CheckCircle2, Eye, EyeOff } from 'lucide-react';
 function ResetPasswordForm() {
   const searchParams = useSearchParams();
   const tokenParam = searchParams.get('token') || '';
-  const emailParam = searchParams.get('email') || '';
 
-  const [email, setEmail] = useState(emailParam);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -44,8 +42,7 @@ function ResetPasswordForm() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          token: tokenParam || undefined,
-          email: email || undefined,
+          token: tokenParam,
           password,
         }),
       });
@@ -128,23 +125,21 @@ function ResetPasswordForm() {
             <span>Sign In Now</span>
           </Link>
         </div>
+      ) : !tokenParam ? (
+        <div className="animate-fadeIn" style={{ textAlign: 'center', padding: '10px 0' }}>
+          <p style={{ color: '#f87171', fontSize: '0.92rem', lineHeight: '1.65', marginBottom: '20px' }}>
+            Invalid or missing reset link. Please request a fresh password reset email.
+          </p>
+          <Link
+            href="/forgot-password"
+            className="btn-primary"
+            style={{ width: '100%', justifyContent: 'center' }}
+          >
+            <span>Request Reset Link</span>
+          </Link>
+        </div>
       ) : (
         <form onSubmit={handleSubmit} className="checkout-form">
-          {!tokenParam && (
-            <div className="form-field">
-              <label>Email Address *</label>
-              <input
-                type="email"
-                required
-                placeholder="you@example.com"
-                value={email}
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                  if (error) setError('');
-                }}
-              />
-            </div>
-          )}
 
           <div className="form-field">
             <label>New Password *</label>

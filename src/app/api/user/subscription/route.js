@@ -3,6 +3,7 @@ import connectToDatabase from '@/lib/mongoose';
 import User from '@/models/User';
 import Order from '@/models/Order';
 import { verifyToken } from '@/lib/auth';
+import { getTrustedAppUrl } from '@/lib/appUrl';
 import {
   isStripeConfigured,
   createStripeCheckoutSession,
@@ -134,6 +135,9 @@ export async function POST(request) {
     if (!user) {
       return NextResponse.json({ success: false, message: 'User not found' }, { status: 404 });
     }
+    if (user.status === 'suspended') {
+      return NextResponse.json({ success: false, message: 'Account is suspended.' }, { status: 403 });
+    }
 
     const body = await request.json();
     const { action, shipping, cardSummary, paymentIntentId, subscriptionId, orderId } = body;
@@ -222,6 +226,18 @@ export async function POST(request) {
         );
       }
 
+      const existingOrder = await Order.findById(orderId);
+      if (!existingOrder || (existingOrder.userId && String(existingOrder.userId) !== String(user._id))) {
+        return NextResponse.json({ success: false, message: 'Order record not found.' }, { status: 404 });
+      }
+
+      if (existingOrder.stripePaymentIntentId && existingOrder.stripePaymentIntentId !== paymentIntentId) {
+        return NextResponse.json(
+          { success: false, message: 'PaymentIntent does not match this subscription order.' },
+          { status: 400 }
+        );
+      }
+
       const intent = await retrieveStripePaymentIntent(paymentIntentId);
       if (!intent || intent.status !== 'succeeded') {
         return NextResponse.json(
@@ -279,8 +295,8 @@ export async function POST(request) {
         }
       }
 
-      const order = await Order.findByIdAndUpdate(
-        orderId,
+      const order = await Order.findOneAndUpdate(
+        { _id: orderId, paymentStatus: { $ne: 'paid' } },
         {
           $set: {
             paymentStatus: 'paid',
@@ -320,7 +336,13 @@ export async function POST(request) {
       );
 
       if (!order) {
-        return NextResponse.json({ success: false, message: 'Order record not found.' }, { status: 404 });
+        return NextResponse.json({
+          success: true,
+          type: 'activated',
+          message: 'Your subscription order is already confirmed!',
+          orderNumber: existingOrder.orderNumber,
+          user,
+        });
       }
 
       const updatedUser = await finalizePaidSubscription({
@@ -484,7 +506,7 @@ export async function POST(request) {
         { $set: { phone: shippingData.phone, shippingAddress: shippingData } },
         { strict: false }
       );
-      const origin = request.headers.get('origin') || process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+      const origin = getTrustedAppUrl(request);
       const order = await Order.create({
         orderNumber,
         customer: customerPayload,
@@ -521,64 +543,10 @@ export async function POST(request) {
       });
     }
 
-    // Direct card submission fallback (when Stripe live keys are not configured yet)
-    if (!cardSummary?.last4 || cardSummary.last4.length !== 4) {
-      return NextResponse.json(
-        { success: false, message: 'Please enter valid card details to subscribe.' },
-        { status: 400 }
-      );
-    }
-
-    const order = await Order.create({
-      orderNumber,
-      customer: customerPayload,
-      items: [SUBSCRIPTION_ITEM],
-      subtotal: 69.0,
-      shippingFee: 0,
-      total: 69.0,
-      referralCode: user.sponsorCode || null,
-      orderType: 'subscription',
-      isGuest: false,
-      userId: user._id,
-      paymentMethod: `Stripe (${cardSummary.brand || 'Card'} •••• ${cardSummary.last4})`,
-      paymentStatus: 'paid',
-      status: 'processing',
-      paymentLog: {
-        provider: 'stripe',
-        eventType: 'subscription.direct_card_activation',
-        status: 'succeeded',
-        transactionId: orderNumber,
-        amount: 69.0,
-        currency: 'usd',
-        rawResponse: JSON.stringify(
-          {
-            mode: 'direct_card',
-            orderNumber,
-            card: `${cardSummary.brand || 'Card'} •••• ${cardSummary.last4}`,
-            amount: 69.0,
-            paidAt: new Date().toISOString(),
-          },
-          null,
-          2
-        ),
-        loggedAt: new Date(),
-      },
-    });
-
-    const updatedUser = await finalizePaidSubscription({
-      user,
-      shippingData,
-      order,
-      cardSummary,
-    });
-
-    return NextResponse.json({
-      success: true,
-      type: 'activated',
-      message: 'Your $69.00/month Coffee Box subscription is now active!',
-      orderNumber: order.orderNumber,
-      user: updatedUser,
-    });
+    return NextResponse.json(
+      { success: false, message: 'Invalid subscription action. Please complete payment through Stripe.' },
+      { status: 400 }
+    );
   } catch (error) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });
   }

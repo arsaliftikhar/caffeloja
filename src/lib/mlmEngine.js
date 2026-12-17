@@ -76,6 +76,9 @@ export async function getMLMSettings() {
  * @returns {Array} - List of commissions created
  */
 export async function distribute4LevelCommissions(order, referralCode) {
+  if (!order || order.paymentStatus !== 'paid') {
+    return { success: false, message: 'Commissions cannot be distributed for unpaid orders' };
+  }
   if (!referralCode) {
     return { success: false, message: 'No referral code associated with order' };
   }
@@ -94,6 +97,27 @@ export async function distribute4LevelCommissions(order, referralCode) {
 
   if (!directSponsor) {
     return { success: false, message: `Sponsor with code ${referralCode} not found` };
+  }
+
+  // Prevent self-referral commissions
+  const isSelfReferral =
+    (order.userId && String(directSponsor._id) === String(order.userId)) ||
+    (order.customer?.email &&
+      directSponsor.email &&
+      directSponsor.email.toLowerCase().trim() === order.customer.email.toLowerCase().trim());
+
+  if (isSelfReferral) {
+    return { success: false, message: 'Self-referral commissions are not permitted' };
+  }
+
+  // Atomic idempotency lock so concurrent confirmation requests cannot double-pay commissions
+  const claimedOrder = await Order.findOneAndUpdate(
+    { _id: order._id, commissionsDistributed: { $ne: true } },
+    { $set: { commissionsDistributed: true } },
+    { new: false }
+  );
+  if (!claimedOrder) {
+    return { success: false, message: 'Commissions already distributed for this order' };
   }
 
   const commissionsCreated = [];

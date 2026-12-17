@@ -4,6 +4,8 @@ import User from '@/models/User';
 import Payout from '@/models/Payout';
 import MLMSettings from '@/models/MLMSettings';
 import { verifyToken } from '@/lib/auth';
+import { getTrustedAppUrl } from '@/lib/appUrl';
+import { getClientIp, checkRateLimit } from '@/lib/antiSpam';
 import {
   isStripeConfigured,
   createStripeConnectAccount,
@@ -105,14 +107,13 @@ export async function POST(request) {
     if (!user) {
       return NextResponse.json({ success: false, message: 'User not found' }, { status: 404 });
     }
+    if (user.status === 'suspended') {
+      return NextResponse.json({ success: false, message: 'Account is suspended.' }, { status: 403 });
+    }
 
     const body = await request.json().catch(() => ({}));
     const action = body.action || 'create_connect_account';
-    const origin =
-      request.headers.get('origin') ||
-      request.nextUrl.origin ||
-      process.env.NEXT_PUBLIC_APP_URL ||
-      'https://caffeloja.com';
+    const origin = getTrustedAppUrl(request);
 
     // 1. Action: create onboarding link / create connect account
     if (action === 'create_connect_account' || action === 'onboard') {
@@ -205,6 +206,14 @@ export async function POST(request) {
 
     // 4. Action: request payout via Stripe Connect Transfer
     if (action === 'request_payout') {
+      const clientIp = getClientIp(request);
+      if (!checkRateLimit(`payout_${user._id}_${clientIp}`, 3, 600000)) {
+        return NextResponse.json(
+          { success: false, message: 'Too many payout attempts. Please wait a few minutes.' },
+          { status: 429 }
+        );
+      }
+
       if (!user.stripeConnectAccountId) {
         return NextResponse.json(
           {
@@ -233,7 +242,15 @@ export async function POST(request) {
         );
       }
 
-      const requestedAmount = Number(body.amount) || Number(user.walletBalance || 0);
+      const rawAmount = body.amount !== undefined && body.amount !== '' ? Number(body.amount) : Number(user.walletBalance || 0);
+      if (!Number.isFinite(rawAmount) || rawAmount <= 0) {
+        return NextResponse.json(
+          { success: false, message: 'Invalid payout amount.' },
+          { status: 400 }
+        );
+      }
+      const requestedAmount = Math.round(rawAmount * 100) / 100;
+
       const mlmSettings = await MLMSettings.findOne({ settingKey: 'default_mlm_config' }).lean().catch(() => null);
       const minPayout = Number(mlmSettings?.minimumPayout) || 20;
 
@@ -247,7 +264,23 @@ export async function POST(request) {
         );
       }
 
-      if (requestedAmount > (user.walletBalance || 0)) {
+      // Atomic balance deduction prevents concurrent double-withdrawal race conditions
+      const debitedUser = await User.findOneAndUpdate(
+        {
+          _id: user._id,
+          status: { $ne: 'suspended' },
+          walletBalance: { $gte: requestedAmount },
+        },
+        {
+          $inc: {
+            walletBalance: -requestedAmount,
+            totalWithdrawn: requestedAmount,
+          },
+        },
+        { new: true }
+      );
+
+      if (!debitedUser) {
         return NextResponse.json(
           {
             success: false,
@@ -267,11 +300,6 @@ export async function POST(request) {
         stripeAccountId: user.stripeConnectAccountId,
         status: 'processing',
       });
-
-      // Deduct balance
-      user.walletBalance = Math.max(0, (user.walletBalance || 0) - requestedAmount);
-      user.totalWithdrawn = (user.totalWithdrawn || 0) + requestedAmount;
-      await user.save();
 
       // Execute Stripe Transfer
       try {
@@ -294,15 +322,18 @@ export async function POST(request) {
           success: true,
           message: `Payout of $${requestedAmount.toFixed(2)} successfully sent to your connected Stripe account!`,
           payout,
-          walletBalance: user.walletBalance,
-          totalWithdrawn: user.totalWithdrawn,
+          walletBalance: debitedUser.walletBalance,
+          totalWithdrawn: debitedUser.totalWithdrawn,
         });
       } catch (stripeError) {
-        // Rollback balance on failure
+        // Atomic rollback balance on failure
         console.error('Stripe transfer failed:', stripeError);
-        user.walletBalance = (user.walletBalance || 0) + requestedAmount;
-        user.totalWithdrawn = Math.max(0, (user.totalWithdrawn || 0) - requestedAmount);
-        await user.save();
+        await User.findByIdAndUpdate(user._id, {
+          $inc: {
+            walletBalance: requestedAmount,
+            totalWithdrawn: -requestedAmount,
+          },
+        });
 
         payout.status = 'failed';
         payout.failureReason = stripeError.message || 'Transfer failed';
