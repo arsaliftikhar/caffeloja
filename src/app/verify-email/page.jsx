@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { CheckCircle2, AlertCircle, ArrowRight, ArrowLeft, Mail, RefreshCw } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { saveCachedUser } from '@/lib/sessionStorage';
 
 function VerifyEmailContent() {
   const router = useRouter();
@@ -48,7 +49,7 @@ function VerifyEmailContent() {
           setMessage(data.message || 'Your email has been verified successfully!');
           if (data.token && data.user) {
             localStorage.setItem('caffeloja_token', data.token);
-            localStorage.setItem('caffeloja_user', JSON.stringify(data.user));
+            saveCachedUser(data.user);
           }
         } else {
           setStatus('error');

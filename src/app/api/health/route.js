@@ -21,15 +21,14 @@ export async function GET() {
       isConnected: readyState === 1,
       timestamp: new Date().toISOString(),
     });
-  } catch (error) {
+  } catch {
     return NextResponse.json(
       {
         status: 'warning',
         service: 'caffeloja.com API',
         database: 'MongoDB',
         isConnected: false,
-        error: error.message,
-        message: 'MongoDB is configured but connection could not be established. Check MONGODB_URI in .env.local.',
+        message: 'Database connection check failed.',
         timestamp: new Date().toISOString(),
       },
       { status: 200 }

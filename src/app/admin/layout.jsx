@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
+import { saveCachedUser } from '@/lib/sessionStorage';
 import {
   LayoutDashboard,
   Users,
@@ -49,7 +50,7 @@ export default function AdminLayout({ children }) {
           router.replace('/user/dashboard');
           return;
         }
-        localStorage.setItem('caffeloja_user', JSON.stringify(data.user));
+        saveCachedUser(data.user);
         setAdminUser(data.user);
         setAuthChecking(false);
       } else {

@@ -3,12 +3,20 @@ import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import connectToDatabase from '@/lib/mongoose';
 import User from '@/models/User';
-import { signToken } from '@/lib/auth';
 import { sendVerificationEmail } from '@/lib/emailService';
 import { getTrustedAppUrl } from '@/lib/appUrl';
+import { getClientIp, checkRateLimit } from '@/lib/antiSpam';
 
 export async function POST(request) {
   try {
+    const clientIp = getClientIp(request);
+    if (!checkRateLimit(`register_ip_${clientIp}`, 5, 600000)) {
+      return NextResponse.json(
+        { success: false, message: 'Too many registration attempts. Please try again shortly.' },
+        { status: 429 }
+      );
+    }
+
     await connectToDatabase();
     const body = await request.json();
     const { name, email, password, phone, sponsorCode } = body;
@@ -101,20 +109,11 @@ export async function POST(request) {
       console.error('Failed to dispatch verification email:', mailErr.message);
     }
 
-    const token = signToken({
-      userId: newUser._id,
-      email: newUser.email,
-      role: newUser.role,
-      referralCode: newUser.referralCode,
-      isEmailVerified: false,
-    });
-
     return NextResponse.json({
       success: true,
       message: 'Account registered successfully! Please check your email to verify your account.',
       requiresVerification: true,
       emailSent: Boolean(emailResult?.success),
-      token,
       user: {
         id: newUser._id,
         name: newUser.name,
@@ -123,10 +122,6 @@ export async function POST(request) {
         sponsorCode: newUser.sponsorCode,
         role: newUser.role,
         isEmailVerified: false,
-        walletBalance: newUser.walletBalance,
-        totalEarnings: newUser.totalEarnings,
-        totalSalesVolume: newUser.totalSalesVolume,
-        rank: newUser.rank,
       },
     });
   } catch (error) {

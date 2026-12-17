@@ -52,7 +52,7 @@ export async function POST(request) {
         { $set: updateFields },
         { new: true, strict: false }
       )
-        .select('-password -twoFactorSecret')
+        .select('-password -twoFactorSecret -emailVerificationToken -emailVerificationExpires')
         .lean();
 
       return NextResponse.json({
@@ -102,6 +102,12 @@ export async function POST(request) {
 
     // 3. Generate Google Authenticator (TOTP) Secret & QR URI
     if (action === 'setup_2fa') {
+      if (user.twoFactorEnabled) {
+        return NextResponse.json(
+          { success: false, message: '2FA is already enabled. Disable it first to reconfigure.' },
+          { status: 400 }
+        );
+      }
       const secret = generateTotpSecret(20);
       const otpauthUrl = buildOtpAuthUri({
         email: user.email,
@@ -152,7 +158,7 @@ export async function POST(request) {
         { $set: { twoFactorEnabled: true } },
         { new: true, strict: false }
       )
-        .select('-password -twoFactorSecret')
+        .select('-password -twoFactorSecret -emailVerificationToken -emailVerificationExpires')
         .lean();
 
       return NextResponse.json({
@@ -199,7 +205,7 @@ export async function POST(request) {
         },
         { new: true, strict: false }
       )
-        .select('-password -twoFactorSecret')
+        .select('-password -twoFactorSecret -emailVerificationToken -emailVerificationExpires')
         .lean();
 
       return NextResponse.json({

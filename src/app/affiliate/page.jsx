@@ -57,6 +57,7 @@ import AffiliateLineChart from '@/components/AffiliateLineChart';
 import StripeSubscriptionCard from '@/components/StripeSubscriptionCard';
 import GenealogyTree from '@/components/GenealogyTree';
 import UserSettingsPanel from '@/components/UserSettingsPanel';
+import { saveCachedUser } from '@/lib/sessionStorage';
 
 let cachedUser = null;
 let cachedDownline = null;
@@ -235,7 +236,7 @@ export default function AffiliatePage() {
       const data = await res.json();
       if (res.ok && data.success) {
         cachedUser = data.user;
-        localStorage.setItem('caffeloja_user', JSON.stringify(data.user));
+        saveCachedUser(data.user);
         // Disallow admin role from accessing member portal
         if (data.user?.role === 'admin') {
           router.replace('/admin/dashboard');
@@ -332,7 +333,7 @@ export default function AffiliatePage() {
       if (res.ok && data.success) {
         cachedUser = data.user;
         localStorage.setItem('caffeloja_token', data.token);
-        localStorage.setItem('caffeloja_user', JSON.stringify(data.user));
+        saveCachedUser(data.user);
         setToken(data.token);
         setUser(data.user);
         setRequiresTwoFactor(false);
@@ -427,7 +428,7 @@ export default function AffiliatePage() {
         } else {
           cachedUser = data.user;
           localStorage.setItem('caffeloja_token', data.token);
-          localStorage.setItem('caffeloja_user', JSON.stringify(data.user));
+          saveCachedUser(data.user);
           setToken(data.token);
           setUser(data.user);
           setAuthChecking(false);
@@ -502,7 +503,7 @@ export default function AffiliatePage() {
       if (res.ok && data.success) {
         const updatedUser = { ...user, ...data.user };
         cachedUser = updatedUser;
-        localStorage.setItem('caffeloja_user', JSON.stringify(updatedUser));
+        saveCachedUser(updatedUser);
         setUser(updatedUser);
         toast.success('Shipping details saved!');
         return true;
@@ -526,7 +527,7 @@ export default function AffiliatePage() {
       subscriptionStatus: 'active',
     };
     cachedUser = updatedUser;
-    localStorage.setItem('caffeloja_user', JSON.stringify(updatedUser));
+    saveCachedUser(updatedUser);
     setUser(updatedUser);
     setConfirmCancelSub(false);
     toast.success(successMsg || 'Monthly Coffee Box subscription activated!');
@@ -554,7 +555,7 @@ export default function AffiliatePage() {
           nextBillingDate: null,
         };
         cachedUser = updatedUser;
-        localStorage.setItem('caffeloja_user', JSON.stringify(updatedUser));
+        saveCachedUser(updatedUser);
         setUser(updatedUser);
         setConfirmCancelSub(false);
         toast.success(data.message || 'Subscription cancelled.');
@@ -746,7 +747,7 @@ export default function AffiliatePage() {
           };
           setUser(updatedUser);
           cachedUser = updatedUser;
-          localStorage.setItem('caffeloja_user', JSON.stringify(updatedUser));
+          saveCachedUser(updatedUser);
         }
         if (data.payout) {
           setStripeConnectData((prev) => ({
@@ -2433,7 +2434,7 @@ export default function AffiliatePage() {
                     onUserUpdated={(updatedFields) => {
                       const nextUser = { ...user, ...updatedFields };
                       cachedUser = nextUser;
-                      localStorage.setItem('caffeloja_user', JSON.stringify(nextUser));
+                      saveCachedUser(nextUser);
                       setUser(nextUser);
                     }}
                     onLogout={handleLogout}

@@ -18,12 +18,17 @@ export async function GET(request) {
     }
 
     await connectToDatabase();
-    const user = await User.findById(decoded.userId).select('-password -twoFactorSecret').lean();
+    const user = await User.findById(decoded.userId)
+      .select('-password -twoFactorSecret -emailVerificationToken -emailVerificationExpires')
+      .lean();
     if (!user) {
       return NextResponse.json({ success: false, message: 'User not found' }, { status: 404 });
     }
     if (user.status === 'suspended') {
       return NextResponse.json({ success: false, message: 'Account is suspended.' }, { status: 403 });
+    }
+    if (user.isEmailVerified === false) {
+      return NextResponse.json({ success: false, message: 'Email verification required.' }, { status: 403 });
     }
 
     const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);

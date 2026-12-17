@@ -34,43 +34,55 @@ export async function POST(request) {
       }
 
       if (order && order.paymentStatus !== 'paid' && session.payment_status === 'paid') {
-        order.paymentStatus = 'paid';
-        order.status = 'processing';
-        order.stripePaymentIntentId = paymentIntentId;
-        order.paymentLog = {
-          provider: 'stripe',
-          eventType: 'webhook.checkout.session.completed',
-          status: session.payment_status || 'paid',
-          transactionId: paymentIntentId || session.id,
-          amount: Number(session.amount_total || order.total * 100) / 100,
-          currency: session.currency || 'usd',
-          rawResponse: JSON.stringify(
-            {
-              eventId: event.id,
-              sessionId: session.id,
-              paymentIntentId,
-              payment_status: session.payment_status,
-              amount_total: session.amount_total,
+        const claimedOrder = await Order.findOneAndUpdate(
+          { _id: order._id, paymentStatus: { $ne: 'paid' } },
+          {
+            $set: {
+              paymentStatus: 'paid',
+              status: 'processing',
+              stripePaymentIntentId: paymentIntentId,
+              paymentLog: {
+                provider: 'stripe',
+                eventType: 'webhook.checkout.session.completed',
+                status: session.payment_status || 'paid',
+                transactionId: paymentIntentId || session.id,
+                amount: Number(session.amount_total || order.total * 100) / 100,
+                currency: session.currency || 'usd',
+                rawResponse: JSON.stringify(
+                  {
+                    eventId: event.id,
+                    sessionId: session.id,
+                    paymentIntentId,
+                    payment_status: session.payment_status,
+                    amount_total: session.amount_total,
+                  },
+                  null,
+                  2
+                ),
+                loggedAt: new Date(),
+              },
             },
-            null,
-            2
-          ),
-          loggedAt: new Date(),
-        };
-        await order.save();
+          },
+          { new: true }
+        );
 
-        const code = referralCode || order.referralCode;
-        if (code && !order.commissionsDistributed) {
-          const commissionResult = await distribute4LevelCommissions(order, code);
-          if (commissionResult.success) {
-            order.commissionsDistributed = true;
-            order.totalCommissionsPaid = commissionResult.totalPaid;
-            await order.save();
+        if (claimedOrder) {
+          const code = referralCode || claimedOrder.referralCode;
+          if (code && !claimedOrder.commissionsDistributed) {
+            const commissionResult = await distribute4LevelCommissions(claimedOrder, code);
+            if (commissionResult.success) {
+              await Order.findByIdAndUpdate(claimedOrder._id, {
+                $set: {
+                  commissionsDistributed: true,
+                  totalCommissionsPaid: commissionResult.totalPaid,
+                },
+              });
+            }
           }
-        }
 
-        if (!order.dropshipping?.isForwarded) {
-          await forwardOrderToWordPress(order);
+          if (!claimedOrder.dropshipping?.isForwarded) {
+            await forwardOrderToWordPress(claimedOrder);
+          }
         }
       }
     }
@@ -115,22 +127,34 @@ export async function POST(request) {
 
           if (existingInvoiceOrder) {
             if (existingInvoiceOrder.paymentStatus !== 'paid') {
-              existingInvoiceOrder.paymentStatus = 'paid';
-              existingInvoiceOrder.status = 'processing';
-              existingInvoiceOrder.stripeInvoiceId = invoice.id;
-              await existingInvoiceOrder.save();
+              const claimedRenewal = await Order.findOneAndUpdate(
+                { _id: existingInvoiceOrder._id, paymentStatus: { $ne: 'paid' } },
+                {
+                  $set: {
+                    paymentStatus: 'paid',
+                    status: 'processing',
+                    stripeInvoiceId: invoice.id,
+                  },
+                },
+                { new: true }
+              );
 
-              const code = existingInvoiceOrder.referralCode || user.sponsorCode;
-              if (code && !existingInvoiceOrder.commissionsDistributed) {
-                const commRes = await distribute4LevelCommissions(existingInvoiceOrder, code);
-                if (commRes.success) {
-                  existingInvoiceOrder.commissionsDistributed = true;
-                  existingInvoiceOrder.totalCommissionsPaid = commRes.totalPaid;
-                  await existingInvoiceOrder.save();
+              if (claimedRenewal) {
+                const code = claimedRenewal.referralCode || user.sponsorCode;
+                if (code && !claimedRenewal.commissionsDistributed) {
+                  const commRes = await distribute4LevelCommissions(claimedRenewal, code);
+                  if (commRes.success) {
+                    await Order.findByIdAndUpdate(claimedRenewal._id, {
+                      $set: {
+                        commissionsDistributed: true,
+                        totalCommissionsPaid: commRes.totalPaid,
+                      },
+                    });
+                  }
                 }
-              }
-              if (!existingInvoiceOrder.dropshipping?.isForwarded) {
-                await forwardOrderToWordPress(existingInvoiceOrder);
+                if (!claimedRenewal.dropshipping?.isForwarded) {
+                  await forwardOrderToWordPress(claimedRenewal);
+                }
               }
             } else if (!existingInvoiceOrder.stripeInvoiceId) {
               await Order.findByIdAndUpdate(existingInvoiceOrder._id, {

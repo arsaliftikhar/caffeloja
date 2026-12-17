@@ -93,7 +93,7 @@ async function finalizePaidSubscription({
     { $set: updateSet },
     { new: true, strict: false }
   )
-    .select('-password -twoFactorSecret')
+    .select('-password -twoFactorSecret -emailVerificationToken -emailVerificationExpires')
     .lean();
 
   if (user.sponsorCode && !order.commissionsDistributed) {
